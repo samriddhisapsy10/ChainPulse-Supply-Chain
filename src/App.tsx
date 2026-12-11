@@ -9,12 +9,15 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { AuthControl } from './components/AuthControl';
 import { ChartsSection } from './components/ChartsSection';
 import { InventoryAlertsSection } from './components/InventoryAlertsSection';
 import { KpiStrip } from './components/KpiStrip';
+import { LoginScreen } from './components/LoginScreen';
 import { MultiSelectDropdown } from './components/MultiSelectDropdown';
 import { OrdersTableSection } from './components/OrdersTableSection';
 import { StoryPanel } from './components/StoryPanel';
+import { useAuth } from './context/AuthContext';
 import type { FilterState, InventoryRow, PurchaseOrder, SupplyChainDataset } from './types/supplyChain';
 import { computeDashboard, extractFilterOptions } from './utils/analytics';
 import { parseSupplyChainWorkbook } from './utils/excelParser';
@@ -51,6 +54,7 @@ export function App() {
   const [uploadNotice, setUploadNotice] = useState<UploadNotice | null>(null);
   const [parsingFile, setParsingFile] = useState(false);
 
+  const { user, authLoading, authError, clearAuthError } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadBuiltinDataset = useCallback(async () => {
@@ -81,8 +85,20 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      document.title = 'Sign In | ChainPulse: Supply Chain Story Desk';
+      setBuiltinDataset(null);
+      setActiveDataset(null);
+      setFilters(EMPTY_FILTERS);
+      setUploadNotice(null);
+      setLoadError(null);
+      setLoading(true);
+      return;
+    }
+    document.title = 'ChainPulse: Supply Chain Story Desk';
     void loadBuiltinDataset();
-  }, [loadBuiltinDataset]);
+  }, [authLoading, user, loadBuiltinDataset]);
 
   const filterOptions = useMemo(() => {
     if (!activeDataset) {
@@ -157,6 +173,41 @@ export function App() {
     }
   };
 
+  if (authLoading) {
+    return (
+      <div
+        className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-slate-700"
+        aria-busy="true"
+        aria-label="Checking authentication status"
+      >
+        <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 text-center">
+          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-[#0F2744] text-white">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+              aria-hidden="true"
+            >
+              <path d="M3 12h4l3-7 4 14 3-7h4" />
+            </svg>
+          </div>
+          <p className="mt-4 font-display text-base font-bold text-slate-900">ChainPulse</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Checking Firebase authentication session...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginScreen />;
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <input
@@ -215,19 +266,41 @@ export function App() {
             </a>
           </nav>
 
-          <button
-            type="button"
-            onClick={triggerFilePicker}
-            disabled={parsingFile}
-            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-[#0F2744] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#183861] focus:outline-none focus:ring-2 focus:ring-teal-600/40 disabled:opacity-60"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            {parsingFile ? 'Parsing workbook...' : 'Upload Excel workbook'}
-          </button>
+          <div className="flex shrink-0 items-center gap-2.5">
+            <AuthControl />
+            <button
+              type="button"
+              onClick={triggerFilePicker}
+              disabled={parsingFile}
+              className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-[#0F2744] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#183861] focus:outline-none focus:ring-2 focus:ring-teal-600/40 disabled:opacity-60"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              {parsingFile ? 'Parsing workbook...' : 'Upload Excel workbook'}
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        {authError && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-xs text-red-900"
+          >
+            <div className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+              <p className="leading-relaxed">{authError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={clearAuthError}
+              aria-label="Dismiss authentication error"
+              className="rounded p-0.5 text-red-700 hover:bg-red-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         {/* Workspace Title & Dataset Command Strip */}
         <section
           id="overview"
